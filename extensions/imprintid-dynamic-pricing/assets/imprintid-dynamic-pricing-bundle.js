@@ -391,6 +391,7 @@ function legacyV1QuoteAttributes(cartPricing) {
     this.variantSyncUnavailable = false;
     this.els = {
       unavailable: qs(root, "[data-imprintid-pricing-unavailable]"),
+      unavailableActions: qs(root, "[data-imprintid-pricing-unavailable-actions]"),
       loading: qs(root, "[data-imprintid-pricing-loading]"),
       panel: qs(root, "[data-imprintid-pricing-panel]"),
       form: qs(root, "[data-imprintid-pricing-form]"),
@@ -421,6 +422,8 @@ function legacyV1QuoteAttributes(cartPricing) {
       addToCartStatus: qs(root, "[data-imprintid-pricing-add-to-cart-status]"),
       requestInfoBtn: qs(root, "[data-imprintid-pricing-request-info]"),
       requestQuoteBtn: qs(root, "[data-imprintid-pricing-request-quote]"),
+      requestInfoBtns: root.querySelectorAll("[data-imprintid-pricing-request-info]"),
+      requestQuoteBtns: root.querySelectorAll("[data-imprintid-pricing-request-quote]"),
       infoModal: qs(root, "[data-imprintid-pricing-info-modal]"),
       quoteModal: qs(root, "[data-imprintid-pricing-quote-modal]"),
       infoForm: qs(root, "[data-imprintid-pricing-info-form]"),
@@ -440,6 +443,8 @@ function legacyV1QuoteAttributes(cartPricing) {
       this.invalidateSignedQuote();
       this.recalculate();
     }).bind(this);
+    this._modalsBound = false;
+    this.bindModals();
     this.init();
     this.bindVariantSelectListener();
     this.bindSectionScope();
@@ -462,6 +467,7 @@ function legacyV1QuoteAttributes(cartPricing) {
     if (this.els.panel.hidden) {
       this.els.unavailable.textContent = msg;
       this.els.unavailable.hidden = false;
+      if (this.els.unavailableActions) this.els.unavailableActions.hidden = false;
     }
   };
   PricingBlock.prototype.responseIdentityOk = function(identity, requestProductId, requestVariantId) {
@@ -489,6 +495,7 @@ function legacyV1QuoteAttributes(cartPricing) {
     this.els.panel.hidden = true;
     this.els.unavailable.textContent = t(this.root, MESSAGES.variantSyncError);
     this.els.unavailable.hidden = false;
+    if (this.els.unavailableActions) this.els.unavailableActions.hidden = false;
   };
   PricingBlock.prototype.init = function() {
     if (!this.canUseDynamicPricing()) {
@@ -503,8 +510,20 @@ function legacyV1QuoteAttributes(cartPricing) {
     this.showLoading(true);
     this.fetchCatalog();
   };
+  PricingBlock.prototype.hasNativePurchaseControls = function() {
+    var section = this.resolveSectionContainer();
+    if (!section) return false;
+    var candidates = section.querySelectorAll(NATIVE_SUBMIT_SELECTOR);
+    for (var i = 0; i < candidates.length; i++) {
+      var candidate = candidates[i];
+      if (this.root.contains(candidate) || isExcludedFormContext(candidate)) continue;
+      return true;
+    }
+    return false;
+  };
   PricingBlock.prototype.showUnavailable = function() {
     this.els.unavailable.hidden = false;
+    if (this.els.unavailableActions) this.els.unavailableActions.hidden = false;
     this.els.loading.hidden = true;
     this.els.panel.hidden = true;
     this.probeEnforcementState();
@@ -523,7 +542,11 @@ function legacyV1QuoteAttributes(cartPricing) {
       if (self.destroyed || seq !== self._policyProbeSeq || probeProductId !== self.shopifyProductId) return;
       if (!body || body.ok !== true || !body.data || !body.data.enforcement) return;
       self.updateEnforcementState(body.data.enforcement.state);
-      if (body.data.enforcement.state === "bypass" && self.els.panel.hidden) self.root.hidden = true;
+      if (body.data.enforcement.state === "bypass" && self.els.panel.hidden) {
+        if (!self.els.unavailableActions || self.hasNativePurchaseControls()) {
+          self.root.hidden = true;
+        }
+      }
     }).catch(function() {
       self._policyProbeInFlight = false;
     });
@@ -533,6 +556,7 @@ function legacyV1QuoteAttributes(cartPricing) {
     if (isInitialLoad) {
       this.els.loading.hidden = false;
       this.els.panel.hidden = true;
+      if (this.els.unavailableActions) this.els.unavailableActions.hidden = true;
       var self = this;
       window.clearTimeout(this._slowLoadTimer);
       this._slowLoadTimer = window.setTimeout(function() {
@@ -581,6 +605,8 @@ function legacyV1QuoteAttributes(cartPricing) {
       self.catalogSku = requestVariantSku;
       self.renderCatalog();
       self.hideLoading();
+      self.els.unavailable.hidden = true;
+      if (self.els.unavailableActions) self.els.unavailableActions.hidden = true;
       self.els.panel.hidden = false;
       self.recalculateNow(skipCrossCheck);
     }).catch(function() {
@@ -746,6 +772,8 @@ function legacyV1QuoteAttributes(cartPricing) {
     this.bindModals();
   };
   PricingBlock.prototype.bindModals = function() {
+    if (this._modalsBound) return;
+    this._modalsBound = true;
     var self = this;
     var ensureInquiryFieldNames = function(form) {
       if (!form) return;
@@ -777,13 +805,15 @@ function legacyV1QuoteAttributes(cartPricing) {
         });
       }
     };
-    if (this.els.requestInfoBtn && this.els.infoModal) {
-      this.els.requestInfoBtn.addEventListener("click", function() {
-        if (self.els.infoSuccess) self.els.infoSuccess.hidden = true;
-        if (self.els.infoError) self.els.infoError.hidden = true;
-        if (self.els.infoForm) self.els.infoForm.reset();
-        self.els.infoModal.showModal();
-      });
+    if (this.els.requestInfoBtns && this.els.requestInfoBtns.length && this.els.infoModal) {
+      for (var infoIdx = 0; infoIdx < this.els.requestInfoBtns.length; infoIdx++) {
+        this.els.requestInfoBtns[infoIdx].addEventListener("click", function() {
+          if (self.els.infoSuccess) self.els.infoSuccess.hidden = true;
+          if (self.els.infoError) self.els.infoError.hidden = true;
+          if (self.els.infoForm) self.els.infoForm.reset();
+          self.els.infoModal.showModal();
+        });
+      }
       closeOnBackdropClick(this.els.infoModal);
       bindCloseButtons(this.els.infoModal);
       if (this.els.infoForm) {
@@ -794,18 +824,22 @@ function legacyV1QuoteAttributes(cartPricing) {
         });
       }
     }
-    if (this.els.requestQuoteBtn && this.els.quoteModal) {
-      this.els.requestQuoteBtn.addEventListener("click", function() {
-        if (self.els.quoteSuccess) self.els.quoteSuccess.hidden = true;
-        if (self.els.quoteError) self.els.quoteError.hidden = true;
-        if (self.els.quoteForm) self.els.quoteForm.reset();
-        var qty = self.readQuantity();
-        if (qty.valid) {
-          var qtyInput = self.els.quoteModal.querySelector('input[type="number"]');
-          if (qtyInput) qtyInput.value = String(qty.value);
-        }
-        self.els.quoteModal.showModal();
-      });
+    if (this.els.requestQuoteBtns && this.els.requestQuoteBtns.length && this.els.quoteModal) {
+      for (var quoteIdx = 0; quoteIdx < this.els.requestQuoteBtns.length; quoteIdx++) {
+        this.els.requestQuoteBtns[quoteIdx].addEventListener("click", function() {
+          if (self.els.quoteSuccess) self.els.quoteSuccess.hidden = true;
+          if (self.els.quoteError) self.els.quoteError.hidden = true;
+          if (self.els.quoteForm) self.els.quoteForm.reset();
+          if (!self.els.panel.hidden) {
+            var qty = self.readQuantity();
+            if (qty.valid) {
+              var qtyInput = self.els.quoteModal.querySelector('input[type="number"]');
+              if (qtyInput) qtyInput.value = String(qty.value);
+            }
+          }
+          self.els.quoteModal.showModal();
+        });
+      }
       closeOnBackdropClick(this.els.quoteModal);
       bindCloseButtons(this.els.quoteModal);
       if (this.els.quoteForm) {

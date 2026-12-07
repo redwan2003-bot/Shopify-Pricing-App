@@ -532,6 +532,14 @@
   margin-top: 1.25rem;
 }
 
+.imprintid-pricing__unavailable-actions {
+  margin-top: 0.9rem;
+}
+
+.imprintid-pricing__btn--quote-primary {
+  flex: 1.4;
+}
+
 .imprintid-pricing__button-row {
   display: flex;
   gap: 0.85rem;
@@ -831,6 +839,16 @@
 
   .imprintid-pricing__main-controls > .imprintid-pricing__options {
     grid-column: auto;
+    gap: 0.75rem;
+  }
+
+  .imprintid-pricing__dropdown summary {
+    min-height: 52px;
+    padding: 0.9rem 2.75rem 0.9rem 1rem;
+  }
+
+  .imprintid-pricing__dropdown-content {
+    padding: 0.65rem 1rem 1rem;
   }
 
   .imprintid-pricing__button-row {
